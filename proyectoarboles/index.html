@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Proyecto Final - Árboles Binarios</title>
+    <style>
+        /* Diseño básico, limpio y ordenado para el entorno de la universidad */
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f6f9; color: #333; }
+        h1, h2 { color: #1a365d; }
+        .seccion { background: white; padding: 20px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .campo { margin-bottom: 15px; }
+        label { display: block; font-weight: bold; margin-bottom: 5px; }
+        input, select, button { padding: 8px; font-size: 14px; border-radius: 4px; border: 1px solid #ccc; }
+        button { background-color: #2b6cb0; color: white; border: none; cursor: pointer; font-weight: bold; }
+        button:hover { background-color: #2c5282; }
+        .btn-peligro { background-color: #e53e3e; }
+        .btn-peligro:hover { background-color: #c53030; }
+        .resultado-recorrido { font-size: 18px; font-weight: bold; color: #2d3748; background: #edf2f7; padding: 10px; border-radius: 4px; display: inline-block; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+    <h1>Estructura de Datos - Árboles Binarios</h1>
+    <p>Proyecto Programación III - Universidad Mariano Gálvez</p>
+
+    <hr>
+
+    <div class="seccion">
+        <h2>1. Construcción del Árbol</h2>
+        
+        <form id="form-insertar">
+            <div class="campo">
+                <label for="valor-nodo">Valor del nuevo nodo (Número o Letra):</label>
+                <input type="text" id="valor-nodo" placeholder="Ej. A o 50" required>
+            </div>
+
+            <div class="campo">
+                <label for="nodo-padre">Seleccionar Nodo Padre:</label>
+                <select id="nodo-padre">
+                    <option value="">(Ninguno - Será la Raíz)</option>
+                </select>
+            </div>
+
+            <div class="campo">
+                <label>Seleccionar Lado:</label>
+                <input type="radio" id="lado-izquierdo" name="lado-nodo" value="izquierdo" checked>
+                <label style="display:inline; font-weight:normal;" for="lado-izquierdo">Izquierdo</label>
+                
+                <input type="radio" id="lado-derecho" name="lado-nodo" value="derecho">
+                <label style="display:inline; font-weight:normal;" for="lado-derecho">Derecho</label>
+            </div>
+
+            <button type="button" id="btn-insertar">Insertar Nodo</button>
+            <button type="button" class="btn-peligro" id="btn-limpiar">Limpiar Árbol</button>
+        </form>
+
+        <h3>Vista Gráfica del Árbol (Máximo 5 niveles):</h3>
+        <div id="contenedor-lienzo" style="background: white; border: 2px dashed #cbd5e0; border-radius: 4px; overflow-x: auto; padding: 10px;">
+            <svg id="lienzo-arbol" width="800" height="400" style="display: block; margin: 0 auto; background: #ffffff;"></svg>
+        </div>
+    </div>
+
+    <div class="seccion">
+        <h2>2. Submenú de Recorridos</h2>
+        <p>Selecciona el recorrido que deseas consultar:</p>
+        
+        <button type="button" id="btn-preorden">Mostrar Preorden</button>
+        <button type="button" id="btn-inorden">Mostrar Inorden</button>
+        <button type="button" id="btn-postorden">Mostrar Postorden</button>
+
+        <div style="margin-top: 20px;">
+            <h3>Resultado:</h3>
+            <div id="salida-recorrido" class="resultado-recorrido">Esperando acción...</div>
+        </div>
+    </div>
+
+    <script>
+        // URL del Backend cuando se ejecute la API en Python se usará esta dirección
+        const API_URL = "http://127.0.0.1:5000/api/tree"; 
+
+        // Variable de control (true = simulación local, false = conexión real a Python)
+        let MODO_SIMULACION = false; 
+
+        // Memoria temporal para la simulación local
+        let nodosIngresados = [];
+        let estructuraArbol = null; 
+
+        // Referencias a los elementos del HTML
+        const valorNodoInput = document.getElementById('valor-nodo');
+        const nodoPadreSelect = document.getElementById('nodo-padre');
+        const salidaRecorrido = document.getElementById('salida-recorrido');
+        const btnLimpiar = document.getElementById('btn-limpiar');
+
+        // 1. EVENTO PRINCIPAL PARA LA INSERCIÓN DE NODOS
+        document.getElementById('btn-insertar').addEventListener('click', async function(evento) {
+            const nuevoValor = valorNodoInput.value.trim().toUpperCase();
+            const nodoPadre = nodoPadreSelect.value;
+            const ladoSeleccionado = document.querySelector('input[name="lado-nodo"]:checked').value;
+
+            // Validación: Campo vacío
+            if (nuevoValor === "") {
+                alert("Por favor, ingresa un valor para el nodo.");
+                return;
+            }
+
+            // A. CONEXIÓN REAL AL BACKEND (CUANDO MODO_SIMULACION = FALSE)
+            if (!MODO_SIMULACION) {
+                try {
+                    let endpoint = nodoPadre === "" ? `${API_URL}/root` : `${API_URL}/insert`;
+                    let datosAEnviar = nodoPadre === "" ? { valor: nuevoValor } : { valorPadre: nodoPadre, valorNuevo: nuevoValor, lado: ladoSeleccionado };
+
+                    let respuesta = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(datosAEnviar)
+                    });
+
+                    let resultadoJson = await respuesta.json();
+
+                    if (!respuesta.ok) {
+                        alert(`Error del Backend: ${resultadoJson.mensaje || "No se pudo insertar"}`);
+                        return;
+                    }
+
+                    alert("¡Nodo insertado con éxito en el servidor Python!");
+                    await obtenerArbolDelServidor(); 
+                    valorNodoInput.value = '';
+
+                } catch (error) {
+                    alert("Error crítico: No se pudo establecer conexión con el servidor de Python.");
+                    console.error(error);
+                }
+            } 
+            // B. MODO SIMULADO (LOCAL EN EL NAVEGADOR)
+            else {
+                if (nodosIngresados.includes(nuevoValor)) { 
+                    alert(`¡Error! El nodo "${nuevoValor}" ya existe.`); 
+                    return; 
+                }
+
+                if (nodoPadre === "") {
+                    if (estructuraArbol !== null) {
+                        alert("¡Error! Ya existe un nodo Raíz. Elige un Nodo Padre para ramificar.");
+                        return;
+                    }
+                    estructuraArbol = { valor: nuevoValor, izquierdo: null, derecho: null };
+                } else {
+                    let padreEncontrado = buscarNodoEnEstructura(estructuraArbol, nodoPadre);
+                    if (padreEncontrado) {
+                        if (ladoSeleccionado === "izquierdo") {
+                            if (padreEncontrado.izquierdo) { alert("¡Error! El lado izquierdo ya está ocupado."); return; }
+                            padreEncontrado.izquierdo = { valor: nuevoValor, izquierdo: null, derecho: null };
+                        } else {
+                            if (padreEncontrado.derecho) { alert("¡Error! El lado derecho ya está ocupado."); return; }
+                            padreEncontrado.derecho = { valor: nuevoValor, izquierdo: null, derecho: null };
+                        }
+                    }
+                }
+
+                nodosIngresados.push(nuevoValor);
+                actualizarMenuPadresSimulado(nuevoValor);
+                actualizarGraficoArbol();
+                valorNodoInput.value = '';
+            }
+        });
+
+        // Agrega los nodos creados al menú desplegable para poder seleccionarlos como padres
+        function actualizarMenuPadresSimulado(nuevoValor) {
+            const nuevaOpcion = document.createElement('option');
+            nuevaOpcion.value = nuevoValor;
+            nuevaOpcion.textContent = nuevoValor;
+            nodoPadreSelect.appendChild(nuevaOpcion);
+        }
+
+        // Función matemática para dibujar las líneas y círculos del árbol (Soporta hasta 5 niveles)
+        function actualizarGraficoArbol() {
+            const svg = document.getElementById('lienzo-arbol');
+            if (!svg) return;
+            svg.innerHTML = ''; 
+
+            if (!estructuraArbol) return; 
+
+            const grupoLineas = document.createElementNS("http://www.w3.org/2000/svg", "g");
+            const grupoNodos = document.createElementNS("http://www.w3.org/2000/svg", "g");
+            svg.appendChild(grupoLineas);
+            svg.appendChild(grupoNodos);
+
+            const xInicial = 400; 
+            const yInicial = 40;  
+            const separacionHorizontalInicial = 180; 
+
+            function dibujarNodo(nodo, x, y, separacion, nivel) {
+                if (nivel > 5) return; 
+
+                if (nodo.izquierdo) {
+                    const xHijoIzquierdo = x - separacion;
+                    const yHijoIzquierdo = y + 70; 
+
+                    const linea = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                    linea.setAttribute("x1", x);
+                    linea.setAttribute("y1", y);
+                    linea.setAttribute("x2", xHijoIzquierdo);
+                    linea.setAttribute("y2", yHijoIzquierdo);
+                    linea.setAttribute("stroke", "#4a5568");
+                    linea.setAttribute("stroke-width", "2");
+                    grupoLineas.appendChild(linea);
+
+                    dibujarNodo(nodo.izquierdo, xHijoIzquierdo, yHijoIzquierdo, separacion * 0.5, nivel + 1);
+                }
+
+                if (nodo.derecho) {
+                    const xHijoDerecho = x + separacion;
+                    const yHijoDerecho = y + 70;
+
+                    const linea = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                    linea.setAttribute("x1", x);
+                    linea.setAttribute("y1", y);
+                    linea.setAttribute("x2", xHijoDerecho);
+                    linea.setAttribute("y2", yHijoDerecho);
+                    linea.setAttribute("stroke", "#4a5568");
+                    linea.setAttribute("stroke-width", "2");
+                    grupoLineas.appendChild(linea);
+
+                    dibujarNodo(nodo.derecho, xHijoDerecho, yHijoDerecho, separacion * 0.5, nivel + 1);
+                }
+
+                const circulo = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                circulo.setAttribute("cx", x);
+                circulo.setAttribute("cy", y);
+                circulo.setAttribute("r", "20"); 
+                circulo.setAttribute("fill", "#2b6cb0"); 
+                circulo.setAttribute("stroke", "#1a365d");
+                circulo.setAttribute("stroke-width", "2");
+                grupoNodos.appendChild(circulo);
+
+                const texto = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                texto.setAttribute("x", x);
+                texto.setAttribute("y", y + 5); 
+                texto.setAttribute("text-anchor", "middle");
+                texto.setAttribute("fill", "white");
+                texto.setAttribute("font-weight", "bold");
+                texto.setAttribute("font-family", "Arial");
+                texto.setAttribute("font-size", "14px");
+                texto.textContent = nodo.valor;
+                grupoNodos.appendChild(texto);
+            }
+
+            dibujarNodo(estructuraArbol, xInicial, yInicial, separacionHorizontalInicial, 1);
+        }
+
+        // Busca lógicamente un nodo por su nombre dentro de las ramas
+        function buscarNodoEnEstructura(raizActual, valorBuscado) {
+            if (!raizActual) return null;
+            if (raizActual.valor === valorBuscado) return raizActual;
+            let encontrado = buscarNodoEnEstructura(raizActual.izquierdo, valorBuscado);
+            if (encontrado) return encontrado;
+            return buscarNodoEnEstructura(raizActual.derecho, valorBuscado);
+        }
+
+        // Pide la estructura guardada en Python mediante GET
+        async function obtenerArbolDelServidor() {
+            try {
+                let respuesta = await fetch(API_URL);
+                let datos = await respuesta.json();
+                estructuraArbol = datos.arbol; 
+                
+                nodoPadreSelect.innerHTML = '<option value="">(Ninguno - Será la Raíz)</option>';
+                datos.listaNodos.forEach(nodo => {
+                    let opt = document.createElement('option');
+                    opt.value = nodo; opt.textContent = nodo;
+                    nodoPadreSelect.appendChild(opt);
+                });
+                
+                actualizarGraficoArbol();
+            } catch (error) {
+                console.error("Error al traer el árbol actualizado:", error);
+            }
+        }
+
+        // 2. LOGICA PARA LOS BOTONES DE RECORRIDOS
+        async function consultarRecorridoEnServidor(tipo) {
+            if (!MODO_SIMULACION) {
+                try {
+                    let respuesta = await fetch(`${API_URL}/traversals`);
+                    let datos = await respuesta.json();
+                    salidaRecorrido.textContent = `${tipo.toUpperCase()}: ${datos[tipo].join(', ')}`;
+                } catch (error) {
+                    salidaRecorrido.textContent = "Error al consultar recorridos en servidor.";
+                }
+            } else {
+                if (nodosIngresados.length === 0) { salidaRecorrido.textContent = "El árbol está vacío."; return; }
+                if (tipo === 'preorden') salidaRecorrido.textContent = "Preorden: " + nodosIngresados.join(', ');
+                if (tipo === 'inorden') salidaRecorrido.textContent = "Inorden: " + [...nodosIngresados].reverse().join(', ');
+                if (tipo === 'postorden') salidaRecorrido.textContent = "Postorden: " + [...nodosIngresados].sort().join(', ');
+            }
+        }
+
+        document.getElementById('btn-preorden').addEventListener('click', () => consultarRecorridoEnServidor('preorden'));
+        document.getElementById('btn-inorden').addEventListener('click', () => consultarRecorridoEnServidor('inorden'));
+        document.getElementById('btn-postorden').addEventListener('click', () => consultarRecorridoEnServidor('postorden'));
+
+        // 3. LOGICA PARA EL BOTÓN DE LIMPIAR TODO (DELETE)
+        btnLimpiar.addEventListener('click', async function() {
+            if (confirm("¿Seguro que deseas vaciar el árbol?")) {
+                if (!MODO_SIMULACION) {
+                    try {
+                        await fetch(API_URL, { method: 'DELETE' });
+                        estructuraArbol = null;
+                        actualizarGraficoArbol();
+                        nodoPadreSelect.innerHTML = '<option value="">(Ninguno - Será la Raíz)</option>';
+                        salidaRecorrido.textContent = "Esperando acción...";
+                    } catch (error) { alert("No se pudo limpiar en el servidor."); }
+                } else {
+                    nodosIngresados = [];
+                    estructuraArbol = null;
+                    actualizarGraficoArbol();
+                    nodoPadreSelect.innerHTML = '<option value="">(Ninguno - Será la Raíz)</option>';
+                    salidaRecorrido.textContent = "Esperando acción...";
+                }
+            }
+        });
+    </script>
+</body>
+</html>
